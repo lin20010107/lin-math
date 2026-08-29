@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 四季更替与公转自转交互演示（多视角版）</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+        }
+        #ui-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.75);
+            color: white;
+            padding: 15px 20px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            max-width: 320px;
+        }
+        h2 {
+            margin: 0 0 10px 0;
+            font-size: 18px;
+            color: #4db8ff;
+        }
+        .control-group {
+            margin-bottom: 8px;
+        }
+        label {
+            display: inline-block;
+            width: 90px;
+            font-size: 13px;
+        }
+        input[type="range"] {
+            vertical-align: middle;
+            width: 130px;
+        }
+        .section-title {
+            font-size: 14px;
+            color: #ffca28;
+            margin: 10px 0 5px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+            padding-bottom: 3px;
+        }
+        .view-btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+        button {
+            padding: 6px 8px;
+            background: #2196F3;
+            border: none;
+            color: white;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #0b7dda;
+        }
+        button.active {
+            background: #ff9800;
+            font-weight: bold;
+        }
+        .info-text {
+            font-size: 12px;
+            color: #aaa;
+            margin-top: 8px;
+            line-height: 1.4;
+        }
+    </style>
+    <!-- 引入 Three.js 和 OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div id="ui-panel">
+        <h2>四季更替演示面板</h2>
+        
+        <div class="section-title">🎥 视角选择 (点击切换)</div>
+        <div class="view-btn-grid">
+            <button id="viewGlobal" class="active">宇宙全局视角</button>
+            <button id="viewEarth">地球跟随视角</button>
+            <button id="viewSun">太阳直射视角</button>
+            <button id="viewNorthPole">北极俯瞰视角</button>
+        </div>
+
+        <div class="section-title">⚙️ 参数控制</div>
+        <div class="control-group">
+            <label>公转速度:</label>
+            <input type="range" id="orbitSpeed" min="0" max="0.02" step="0.001" value="0.003">
+        </div>
+        <div class="control-group">
+            <label>自转速度:</label>
+            <input type="range" id="rotateSpeed" min="0" max="0.1" step="0.005" value="0.02">
+        </div>
+        <div class="control-group">
+            <label>黄赤交角:</label>
+            <input type="range" id="axialTilt" min="0" max="40" step="1" value="23.5">
+            <span id="tiltVal">23.5°</span>
+        </div>
+        
+        <div style="margin-top: 8px;">
+            <button id="toggleSunLine" style="width: 100%;">切换太阳光线显示</button>
+        </div>
+
+        <div class="info-text">
+            * 提示：在任何视角下均可按住鼠标左键拖拽调整任意自定义视角。<br>
+            * 黄线：太阳直射光线 | 红线：地轴
+        </div>
+    </div>
+
+    <script>
+        // 1. 初始化场景与渲染器
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        // 2. 灯光设置
+        const ambientLight = new THREE.AmbientLight(0x404040);
+        scene.add(ambientLight);
+
+        const sunLight = new THREE.PointLight(0xffffff, 2, 300);
+        scene.add(sunLight);
+
+        // 3. 太阳
+        const sunGeo = new THREE.SphereGeometry(6, 32, 32);
+        const sunMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+        const sun = new THREE.Mesh(sunGeo, sunMat);
+        scene.add(sun);
+
+        const sunGlow = new THREE.Mesh(
+            new THREE.SphereGeometry(6.5, 32, 32),
+            new THREE.MeshBasicMaterial({ color: 0xff4500, transparent: true, opacity: 0.3 })
+        );
+        scene.add(sunGlow);
+
+        // 4. 地球节点层级结构
+        const orbitRadius = 35;
+        
+        // 公转旋转节点
+        const orbitNode = new THREE.Object3D();
+        scene.add(orbitNode);
+
+        // 地球平移及倾角节点
+        const tiltNode = new THREE.Object3D();
+        tiltNode.position.x = orbitRadius;
+        let currentTiltDeg = 23.5;
+        tiltNode.rotation.z = THREE.MathUtils.degToRad(currentTiltDeg);
+        orbitNode.add(tiltNode);
+
+        // 地球本体
+        const earthGeo = new THREE.SphereGeometry(2.5, 32, 32);
+        const earthMat = new THREE.MeshPhongMaterial({
+            color: 0x1166ee,
+            emissive: 0x001122,
+            specular: 0x222222,
+            shininess: 25
+        });
+        const earth = new THREE.Mesh(earthGeo, earthMat);
+        tiltNode.add(earth);
+
+        // 地表标记大陆（方便观察自转）
+        const continent = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 1.5, 2.6),
+            new THREE.MeshPhongMaterial({ color: 0x22aa33 })
+        );
+        earth.add(continent);
+
+        // 地轴指示线
+        const axisLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -4.5, 0), new THREE.Vector3(0, 4.5, 0)]),
+            new THREE.LineBasicMaterial({ color: 0xff0000 })
+        );
+        tiltNode.add(axisLine);
+
+        // 赤道圈指示线
+        const equator = new THREE.Mesh(
+            new THREE.RingGeometry(2.55, 2.6, 64),
+            new THREE.MeshBasicMaterial({ color: 0x00ff00, side: THREE.DoubleSide })
+        );
+        equator.rotation.x = Math.PI / 2;
+        tiltNode.add(equator);
+
+        // 5. 轨道线
+        const orbitCurve = new THREE.EllipseCurve(0, 0, orbitRadius, orbitRadius);
+        const points = orbitCurve.getPoints(100);
+        const orbitLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints(points.map(p => new THREE.Vector3(p.x, 0, p.y))),
+            new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 })
+        );
+        scene.add(orbitLine);
+
+        // 6. 太阳直射光线指示线
+        const sunRay = new THREE.Line(
+            new THREE.BufferGeometry(),
+            new THREE.LineDashedMaterial({ color: 0xffff00, dashSize: 1, gapSize: 0.5 })
+        );
+        scene.add(sunRay);
+
+        function updateSunRay() {
+            const earthWorldPos = new THREE.Vector3();
+            earth.getWorldPosition(earthWorldPos);
+            sunRay.geometry.setFromPoints([new THREE.Vector3(0, 0, 0), earthWorldPos]);
+            sunRay.computeLineDistances();
+        }
+
+        // 7. 视角管理与切换逻辑
+        let currentView = 'global'; // global, earth, sun, northPole
+
+        function updateCameraView() {
+            const earthWorldPos = new THREE.Vector3();
+            earth.getWorldPosition(earthWorldPos);
+
+            if (currentView === 'global') {
+                // 不随地球移动，固定全局视角
+            } 
+            else if (currentView === 'earth') {
+                // 聚焦地球，保持一定距离跟随
+                controls.target.copy(earthWorldPos);
+                camera.position.set(earthWorldPos.x + 10, earthWorldPos.y + 8, earthWorldPos.z + 15);
+            } 
+            else if (currentView === 'sun') {
+                // 从太阳看向地球
+                controls.target.copy(earthWorldPos);
+                camera.position.set(0, 0, 0); // 相机位于太阳中心
+            } 
+            else if (currentView === 'northPole') {
+                // 北极正上方俯瞰
+                controls.target.copy(earthWorldPos);
+                camera.position.set(earthWorldPos.x, earthWorldPos.y + 20, earthWorldPos.z + 0.1);
+            }
+        }
+
+        function setViewMode(mode, btnId) {
+            currentView = mode;
+            document.querySelectorAll('.view-btn-grid button').forEach(b => b.classList.remove('active'));
+            document.getElementById(btnId).classList.add('active');
+
+            if (mode === 'global') {
+                controls.target.set(0, 0, 0);
+                camera.position.set(0, 50, 75);
+            }
+        }
+
+        // 视角按钮事件监听
+        document.getElementById('viewGlobal').addEventListener('click', () => setViewMode('global', 'viewGlobal'));
+        document.getElementById('viewEarth').addEventListener('click', () => setViewMode('earth', 'viewEarth'));
+        document.getElementById('viewSun').addEventListener('click', () => setViewMode('sun', 'viewSun'));
+        document.getElementById('viewNorthPole').addEventListener('click', () => setViewMode('northPole', 'viewNorthPole'));
+
+        // 初始设置全局视角
+        setViewMode('global', 'viewGlobal');
+
+        // 8. 参数控制器监听
+        const orbitSpeedInput = document.getElementById('orbitSpeed');
+        const rotateSpeedInput = document.getElementById('rotateSpeed');
+        const axialTiltInput = document.getElementById('axialTilt');
+        const tiltValDisplay = document.getElementById('tiltVal');
+
+        axialTiltInput.addEventListener('input', (e) => {
+            currentTiltDeg = parseFloat(e.target.value);
+            tiltValDisplay.innerText = currentTiltDeg + '°';
+            tiltNode.rotation.z = THREE.MathUtils.degToRad(currentTiltDeg);
+        });
+
+        document.getElementById('toggleSunLine').addEventListener('click', () => {
+            sunRay.visible = !sunRay.visible;
+        });
+
+        // 9. 动画主循环
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // 地球自转
+            earth.rotation.y += parseFloat(rotateSpeedInput.value);
+
+            // 地球公转
+            orbitNode.rotation.y += parseFloat(orbitSpeedInput.value);
+
+            // 保持地轴方向固定 (抵消公转带来的整体旋转)
+            tiltNode.rotation.y = -orbitNode.rotation.y;
+
+            // 更新直射光线
+            updateSunRay();
+
+            // 动态追踪视角位置
+            updateCameraView();
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // 10. 窗口调整响应
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
