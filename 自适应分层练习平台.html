@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自适应数制练习平台</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            height: 100vh;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            display: flex;
+            width: 100%;
+        }
+        
+        .practice-panel {
+            width: 60%;
+            padding: 20px;
+            background-color: white;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            overflow-y: auto;
+        }
+        
+        .knowledge-graph {
+            width: 40%;
+            padding: 20px;
+            background-color: #f9f9f9;
+            border-left: 1px solid #ddd;
+        }
+        
+        h1, h2 {
+            color: #333;
+        }
+        
+        .question {
+            margin-bottom: 20px;
+            padding: 15px;
+            background-color: #f0f8ff;
+            border-radius: 5px;
+            display: none;
+        }
+        
+        .question.active {
+            display: block;
+        }
+        
+        .options {
+            margin-top: 10px;
+        }
+        
+        .fill-in-blank {
+            margin-top: 10px;
+        }
+        
+        .fill-in-blank input {
+            padding: 5px;
+            margin: 0 5px;
+        }
+        
+        button {
+            padding: 8px 15px;
+            margin-top: 10px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background-color: #45a049;
+        }
+        
+        button:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        
+        .feedback {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 4px;
+            display: none;
+        }
+        
+        .correct {
+            background-color: #dff0d8;
+            color: #3c763d;
+        }
+        
+        .incorrect {
+            background-color: #f2dede;
+            color: #a94442;
+        }
+        
+        .progress-container {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .progress-text {
+            margin-right: 10px;
+            font-weight: bold;
+        }
+        
+        .progress-bar {
+            height: 10px;
+            flex-grow: 1;
+            background-color: #e0e0e0;
+            border-radius: 5px;
+        }
+        
+        .progress {
+            height: 100%;
+            background-color: #4CAF50;
+            border-radius: 5px;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        
+        #knowledge-map {
+            width: 100%;
+            height: 80vh;
+            border: 1px solid #ddd;
+            background-color: white;
+        }
+        
+        .node circle {
+            fill: #4CAF50;
+            stroke: #fff;
+            stroke-width: 1.5px;
+            transition: opacity 0.5s;
+        }
+        
+        .node text {
+            font-size: 10px;
+            font-family: sans-serif;
+        }
+        
+        .link {
+            stroke: #999;
+            stroke-opacity: 0.6;
+        }
+        
+        .question-counter {
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+        
+        .submit-section {
+            text-align: center;
+            margin-top: 20px;
+            display: none;
+        }
+        
+        .result-summary {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e7f3fe;
+            border-radius: 5px;
+            display: none;
+        }
+        
+        .application-question {
+            background-color: #fffaf0;
+        }
+        
+        .legend {
+            margin-top: 20px;
+            font-size: 12px;
+        }
+        
+        .legend-item {
+            display: inline-block;
+            margin-right: 15px;
+        }
+        
+        .legend-color {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            margin-right: 5px;
+            vertical-align: middle;
+            background-color: #4CAF50;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="practice-panel">
+            <h1>数制概念练习平台</h1>
+            <div class="progress-container">
+                <div class="progress-text">学习进度</div>
+                <div class="progress-bar">
+                    <div class="progress" id="progress"></div>
+                </div>
+            </div>
+            
+            <div class="question-counter" id="question-counter">题目 1/10</div>
+            
+            <div id="question-container">
+                <!-- 问题将在这里动态生成 -->
+            </div>
+            
+            <div class="submit-section" id="submit-section">
+                <button id="submit-btn" onclick="submitSession()">提交练习</button>
+            </div>
+            
+            <div class="result-summary" id="result-summary">
+                <h3>练习结果</h3>
+                <p id="score-display"></p>
+                <p id="time-display"></p>
+                <p id="difficulty-display"></p>
+                <button onclick="startNewSession()">开始新练习</button>
+            </div>
+        </div>
+        
+        <div class="knowledge-graph">
+            <h2>知识图谱</h2>
+            <p>随着你的练习进度，相关知识点的掌握程度会在这里可视化显示。</p>
+            <div id="knowledge-map"></div>
+            <div class="legend">
+                <div class="legend-item"><span class="legend-color" style="opacity: 0.1"></span>未掌握</div>
+                <div class="legend-item"><span class="legend-color" style="opacity: 0.5"></span>部分掌握</div>
+                <div class="legend-item"><span class="legend-color" style="opacity: 0.9"></span>已掌握</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script>
+        // 知识图谱数据 - 聚焦"满几进一"核心概念
+        const knowledgeData = {
+            nodes: [
+                { id: 1, name: "数制基本概念", level: 0.1 },
+                { id: 2, name: "十进制规则", level: 0.1 },
+                { id: 3, name: "二进制规则", level: 0.1 },
+                { id: 4, name: "五进制规则", level: 0.1 },
+                { id: 5, name: "满几进一原则", level: 0.1 },
+                { id: 6, name: "位值概念", level: 0.1 },
+                { id: 7, name: "应用问题解决", level: 0.1 },
+                { id: 8, name: "不同数制比较", level: 0.1 }
+            ],
+            links: [
+                { source: 1, target: 2 },
+                { source: 1, target: 3 },
+                { source: 1, target: 4 },
+                { source: 1, target: 5 },
+                { source: 5, target: 2 },
+                { source: 5, target: 3 },
+                { source: 5, target: 4 },
+                { source: 2, target: 6 },
+                { source: 3, target: 6 },
+                { source: 4, target: 6 },
+                { source: 6, target: 7 },
+                { source: 2, target: 8 },
+                { source: 3, target: 8 },
+                { source: 4, target: 8 }
+            ]
+        };
+
+        // 全局变量存储D3图表元素
+        let graphSvg, graphSimulation, graphNodes, graphLinks;
+
+        // 绘制知识图谱
+        function drawKnowledgeGraph() {
+            const width = document.getElementById('knowledge-map').clientWidth;
+            const height = document.getElementById('knowledge-map').clientHeight;
+            
+            // 清除旧图表
+            d3.select("#knowledge-map").selectAll("*").remove();
+            
+            graphSvg = d3.select("#knowledge-map")
+                .append("svg")
+                .attr("width", width)
+                .attr("height", height);
+                
+            graphSimulation = d3.forceSimulation(knowledgeData.nodes)
+                .force("link", d3.forceLink(knowledgeData.links).id(d => d.id).distance(100))
+                .force("charge", d3.forceManyBody().strength(-300))
+                .force("center", d3.forceCenter(width / 2, height / 2));
+                
+            graphLinks = graphSvg.append("g")
+                .selectAll("line")
+                .data(knowledgeData.links)
+                .enter().append("line")
+                .attr("class", "link");
+                
+            const node = graphSvg.append("g")
+                .selectAll(".node")
+                .data(knowledgeData.nodes)
+                .enter().append("g")
+                .attr("class", "node")
+                .call(d3.drag()
+                    .on("start", dragstarted)
+                    .on("drag", dragged)
+                    .on("end", dragended));
+                
+            node.append("circle")
+                .attr("r", 20)
+                .attr("opacity", d => d.level);
+                
+            node.append("text")
+                .attr("dx", 0)
+                .attr("dy", 5)
+                .attr("text-anchor", "middle")
+                .attr("font-size", "10px")
+                .text(d => d.name);
+                
+            graphNodes = node;
+                
+            graphSimulation.on("tick", () => {
+                graphLinks
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+                    
+                graphNodes
+                    .attr("transform", d => `translate(${d.x},${d.y})`);
+            });
+                
+            function dragstarted(event, d) {
+                if (!event.active) graphSimulation.alphaTarget(0.3).restart();
+                d.fx = d.x;
+                d.fy = d.y;
+            }
+                
+            function dragged(event, d) {
+                d.fx = event.x;
+                d.fy = event.y;
+            }
+                
+            function dragended(event, d) {
+                if (!event.active) graphSimulation.alphaTarget(0);
+                d.fx = null;
+                d.fy = null;
+            }
+        }
+        
+        // 更新知识图谱节点掌握程度
+        function updateKnowledgeNodes() {
+            graphNodes.select("circle")
+                .data(knowledgeData.nodes)
+                .attr("opacity", d => d.level);
+        }
+        
+        // 题目数据库 - 聚焦"满几进一"概念，多种题型
+        const questionBank = [
+            // 初级题目 - 基本概念理解
+            {
+                id: 1,
+                type: "choice",
+                question: "在十进制系统中，'满几进一'？",
+                options: ["A. 满二进一", "B. 满五进一", "C. 满十进一", "D. 满十六进一"],
+                answer: "C",
+                feedback: "正确！十进制就是满十进一的计数系统。",
+                difficulty: 1,
+                knowledgeNodes: [1, 2, 5],
+                timeWeight: 1
+            },
+            {
+                id: 2,
+                type: "fill",
+                question: "在二进制系统中，是满___进一。",
+                answer: "二",
+                feedback: "正确！二进制就是满二进一的计数系统。",
+                difficulty: 1,
+                knowledgeNodes: [1, 3, 5],
+                timeWeight: 1.2
+            },
+            {
+                id: 3,
+                type: "choice",
+                question: "下列哪个数制是满五进一的？",
+                options: ["A. 十进制", "B. 二进制", "C. 五进制", "D. 十六进制"],
+                answer: "C",
+                feedback: "正确！五进制就是满五进一的计数系统。",
+                difficulty: 1,
+                knowledgeNodes: [1, 4, 5],
+                timeWeight: 1
+            },
+            
+            // 中级题目 - 概念应用
+            {
+                id: 4,
+                type: "application",
+                question: "小明用火柴棒表示数字，一根火柴表示1，两根表示2，依此类推。当数字达到5时，他用一个特定的符号表示，然后重新开始。这类似于哪种数制系统？",
+                options: ["A. 十进制", "B. 二进制", "C. 五进制", "D. 八进制"],
+                answer: "C",
+                feedback: "正确！这种表示方法体现了'满五进一'的思想，是五进制系统。",
+                difficulty: 2,
+                knowledgeNodes: [4, 5, 7],
+                timeWeight: 1.5
+            },
+            {
+                id: 5,
+                type: "fill",
+                question: "在十进制数123中，数字'2'表示2个___。",
+                answer: "十",
+                feedback: "正确！在十进制中，每一位代表不同的位值，'2'在十位上表示2个十。",
+                difficulty: 2,
+                knowledgeNodes: [2, 5, 6],
+                timeWeight: 1.3
+            },
+            {
+                id: 6,
+                type: "choice",
+                question: "在二进制系统中，数字'10'表示十进制中的多少？",
+                options: ["A. 1", "B. 2", "C. 10", "D. 100"],
+                answer: "B",
+                feedback: "正确！二进制'10'表示1个二加0个一，等于十进制的2。",
+                difficulty: 2,
+                knowledgeNodes: [3, 5, 6],
+                timeWeight: 1.2
+            },
+            
+            // 高级题目 - 综合理解
+            {
+                id: 7,
+                type: "application",
+                question: "一个原始部落使用一种数制系统，他们只有三个数字符号：0、1和2。当他们数到3时，会怎样表示？",
+                options: ["A. 使用新符号3", "B. 写为10（满三进一）", "C. 停止计数", "D. 重复使用0"],
+                answer: "B",
+                feedback: "正确！这类似于三进制系统，满三进一，所以3表示为10。",
+                difficulty: 3,
+                knowledgeNodes: [1, 5, 7],
+                timeWeight: 1.8
+            },
+            {
+                id: 8,
+                type: "fill",
+                question: "在五进制系统中，数字'43'表示十进制中的___。",
+                answer: "23",
+                feedback: "正确！五进制'43'=4×5 + 3×1=23(十进制)。",
+                difficulty: 3,
+                knowledgeNodes: [4, 5, 6],
+                timeWeight: 1.7
+            },
+            {
+                id: 9,
+                type: "choice",
+                question: "下列关于数制的说法，哪项是正确的？",
+                options: [
+                    "A. 不同数制的区别仅在于使用的数字符号不同",
+                    "B. 所有数制都使用相同的'满几进一'规则",
+                    "C. 数制的核心是'满几进一'的规则不同",
+                    "D. 数制与位值概念无关"
+                ],
+                answer: "C",
+                feedback: "正确！数制的核心区别在于'满几进一'的基数不同。",
+                difficulty: 3,
+                knowledgeNodes: [1, 5, 8],
+                timeWeight: 1.5
+            },
+            
+            // 挑战题目 - 高阶思维
+            {
+                id: 10,
+                type: "application",
+                question: "某文明使用十二进制系统，他们的数字符号包括0-9和另外两个符号。在这个系统中，'10'表示什么？",
+                options: [
+                    "A. 十进制的10",
+                    "B. 十进制的12",
+                    "C. 十进制的1",
+                    "D. 十进制的0"
+                ],
+                answer: "B",
+                feedback: "正确！在十二进制中，'10'表示1个十二加0个一，等于十进制的12。",
+                difficulty: 4,
+                knowledgeNodes: [1, 5, 7, 8],
+                timeWeight: 2
+            },
+            {
+                id: 11,
+                type: "fill",
+                question: "如果有一个'满八进一'的数制系统，那么在这个系统中，十进制的15应该表示为___。",
+                answer: "17",
+                feedback: "正确！15÷8=1余7，所以在八进制中表示为17。",
+                difficulty: 4,
+                knowledgeNodes: [1, 5, 6, 7],
+                timeWeight: 2
+            },
+            {
+                id: 12,
+                type: "application",
+                question: "计算机使用二进制系统是因为：",
+                options: [
+                    "A. 二进制计算最简单",
+                    "B. 物理上容易实现两种稳定状态",
+                    "C. 二进制比其他数制更精确",
+                    "D. 二进制与十进制转换最方便"
+                ],
+                answer: "B",
+                feedback: "正确！计算机使用二进制主要是因为物理上容易实现两种稳定状态（如开/关、高/低电压）。",
+                difficulty: 4,
+                knowledgeNodes: [3, 5, 7],
+                timeWeight: 1.8
+            }
+        ];
+        
+        // 用户状态和学习会话
+        const userState = {
+            currentSession: {
+                questions: [],
+                answers: [],
+                startTime: null,
+                endTime: null,
+                currentQuestion: 0
+            },
+            history: [],
+            knowledgeMastery: {
+                1: 0.1, 2: 0.1, 3: 0.1, 4: 0.1, 5: 0.1, 6: 0.1, 7: 0.1, 8: 0.1
+            },
+            overallProgress: 0
+        };
+        
+        // 计算题目难度 (基于用户掌握度)
+        function calculateQuestionDifficulty(q) {
+            const masterySum = q.knowledgeNodes.reduce((sum, nodeId) => {
+                return sum + userState.knowledgeMastery[nodeId];
+            }, 0);
+            const avgMastery = masterySum / q.knowledgeNodes.length;
+            
+            // 基础难度 + (1 - 平均掌握度) * 调整系数
+            return q.difficulty + (1 - avgMastery) * 2;
+        }
+        
+        // 选择适合用户的下一个问题
+        function selectNextQuestion() {
+            // 如果已经选了10个问题，返回null表示结束
+            if (userState.currentSession.questions.length >= 10) return null;
+            
+            // 计算所有问题的适应性得分
+            const questionsWithScores = questionBank.map(q => {
+                const adaptedDifficulty = calculateQuestionDifficulty(q);
+                // 优先选择与用户当前掌握度最匹配的题目
+                const score = 1 / (1 + Math.abs(2 - adaptedDifficulty));
+                return { ...q, score };
+            });
+            
+            // 排除已经在本会话中出现过的问题
+            const availableQuestions = questionsWithScores.filter(q => 
+                !userState.currentSession.questions.some(sq => sq.id === q.id)
+            );
+            
+            // 按得分排序并选择最高分的题目
+            availableQuestions.sort((a, b) => b.score - a.score);
+            
+            // 选择前3个中的一个，增加一些随机性
+            const topQuestions = availableQuestions.slice(0, 3);
+            if (topQuestions.length === 0) return null;
+            
+            const selectedIndex = Math.floor(Math.random() * Math.min(3, topQuestions.length));
+            return topQuestions[selectedIndex];
+        }
+        
+        // 初始化页面
+        window.onload = function() {
+            drawKnowledgeGraph();
+            startNewSession();
+        };
+        
+        // 开始新的练习会话
+        function startNewSession() {
+            userState.currentSession = {
+                questions: [],
+                answers: [],
+                startTime: new Date(),
+                endTime: null,
+                currentQuestion: 0
+            };
+            
+            document.getElementById('result-summary').style.display = 'none';
+            document.getElementById('submit-section').style.display = 'none';
+            
+            // 预选10个问题
+            for (let i = 0; i < 10; i++) {
+                const nextQuestion = selectNextQuestion();
+                if (nextQuestion) {
+                    userState.currentSession.questions.push(nextQuestion);
+                } else {
+                    break; // 如果没有合适的问题了
+                }
+            }
+            
+            displayCurrentQuestion();
+        }
+        
+        // 显示当前问题
+        function displayCurrentQuestion() {
+            const container = document.getElementById('question-container');
+            container.innerHTML = '';
+            
+            const currentQ = userState.currentSession.questions[userState.currentSession.currentQuestion];
+            
+            // 更新计数器
+            document.getElementById('question-counter').textContent = 
+                `题目 ${userState.currentSession.currentQuestion + 1}/${userState.currentSession.questions.length}`;
+            
+            const questionDiv = document.createElement('div');
+            questionDiv.className = 'question active';
+            questionDiv.dataset.id = currentQ.id;
+            
+            if (currentQ.type === 'choice') {
+                questionDiv.innerHTML = `
+                    <p>${currentQ.question}</p>
+                    <div class="options">
+                        ${currentQ.options.map(opt => `
+                            <label>
+                                <input type="radio" name="answer" value="${opt[0]}"> 
+                                ${opt}
+                            </label><br>
+                        `).join('')}
+                    </div>
+                    <button onclick="checkAnswer()">提交答案</button>
+                    <div class="feedback" style="display: none;"></div>
+                `;
+            } 
+            else if (currentQ.type === 'fill') {
+                questionDiv.innerHTML = `
+                    <p>${currentQ.question.replace(/___/g, '<input type="text" class="fill-answer">')}</p>
+                    <button onclick="checkAnswer()">提交答案</button>
+                    <div class="feedback" style="display: none;"></div>
+                `;
+            }
+            else if (currentQ.type === 'application') {
+                questionDiv.className += ' application-question';
+                questionDiv.innerHTML = `
+                    <p>${currentQ.question}</p>
+                    <div class="options">
+                        ${currentQ.options.map(opt => `
+                            <label>
+                                <input type="radio" name="answer" value="${opt[0]}"> 
+                                ${opt}
+                            </label><br>
+                        `).join('')}
+                    </div>
+                    <button onclick="checkAnswer()">提交答案</button>
+                    <div class="feedback" style="display: none;"></div>
+                `;
+            }
+            
+            container.appendChild(questionDiv);
+            
+            // 如果是最后一个问题，显示提交按钮
+            if (userState.currentSession.currentQuestion === userState.currentSession.questions.length - 1) {
+                document.getElementById('submit-section').style.display = 'block';
+            }
+        }
+        
+        // 检查答案
+        function checkAnswer() {
+            const questionDiv = document.querySelector('.question.active');
+            const currentQ = userState.currentSession.questions[userState.currentSession.currentQuestion];
+            const feedbackDiv = questionDiv.querySelector('.feedback');
+            
+            let userAnswer = '';
+            let isCorrect = false;
+            
+            if (currentQ.type === 'choice' || currentQ.type === 'application') {
+                const selectedOption = questionDiv.querySelector('input[name="answer"]:checked');
+                if (!selectedOption) {
+                    alert('请选择一个答案！');
+                    return;
+                }
+                userAnswer = selectedOption.value;
+                isCorrect = userAnswer === currentQ.answer;
+            } 
+            else if (currentQ.type === 'fill') {
+                const input = questionDiv.querySelector('.fill-answer');
+                userAnswer = input.value.trim();
+                isCorrect = userAnswer.toLowerCase() === currentQ.answer.toLowerCase();
+            }
+            
+            // 记录回答
+            userState.currentSession.answers.push({
+                questionId: currentQ.id,
+                answer: userAnswer,
+                isCorrect,
+                timeSpent: 1 // 简化处理，实际应计算时间
+            });
+            
+            // 显示反馈
+            feedbackDiv.style.display = 'block';
+            feedbackDiv.textContent = isCorrect ? currentQ.feedback : `回答错误。${currentQ.feedback}`;
+            feedbackDiv.className = `feedback ${isCorrect ? 'correct' : 'incorrect'}`;
+            
+            // 禁用提交按钮
+            questionDiv.querySelector('button').disabled = true;
+            
+            // 如果是最后一个问题，不显示下一题按钮
+            if (userState.currentSession.currentQuestion < userState.currentSession.questions.length - 1) {
+                setTimeout(() => {
+                    userState.currentSession.currentQuestion++;
+                    displayCurrentQuestion();
+                }, 1500);
+            }
+        }
+        
+        // 提交整个会话
+        function submitSession() {
+            userState.currentSession.endTime = new Date();
+            
+            // 计算统计数据
+            const correctCount = userState.currentSession.answers.filter(a => a.isCorrect).length;
+            const accuracy = correctCount / userState.currentSession.questions.length;
+            const timeSpent = (userState.currentSession.endTime - userState.currentSession.startTime) / 1000;
+            
+            // 更新知识掌握度和知识图谱
+            userState.currentSession.answers.forEach(answer => {
+                const question = questionBank.find(q => q.id === answer.questionId);
+                if (question) {
+                    const increment = answer.isCorrect ? 0.1 : -0.05;
+                    question.knowledgeNodes.forEach(nodeId => {
+                        // 更新知识节点掌握度
+                        const node = knowledgeData.nodes.find(n => n.id === nodeId);
+                        if (node) {
+                            node.level = Math.min(0.9, Math.max(0.1, node.level + increment));
+                            // 更新用户掌握度记录
+                            userState.knowledgeMastery[nodeId] = node.level;
+                        }
+                    });
+                }
+            });
+            
+            // 重绘知识图谱以反映更新
+            updateKnowledgeNodes();
+            
+            // 更新总体进度
+            const masteryValues = Object.values(userState.knowledgeMastery);
+            userState.overallProgress = masteryValues.reduce((sum, val) => sum + val, 0) / masteryValues.length;
+            document.getElementById('progress').style.width = `${userState.overallProgress * 100}%`;
+            
+            // 显示结果摘要
+            const resultDiv = document.getElementById('result-summary');
+            document.getElementById('score-display').textContent = `正确率: ${(accuracy * 100).toFixed(1)}% (${correctCount}/${userState.currentSession.questions.length})`;
+            document.getElementById('time-display').textContent = `用时: ${timeSpent.toFixed(1)}秒`;
+            
+            const avgDifficulty = userState.currentSession.questions.reduce((sum, q) => sum + q.difficulty, 0) / 
+                userState.currentSession.questions.length;
+            document.getElementById('difficulty-display').textContent = `平均难度: ${avgDifficulty.toFixed(1)}/4`;
+            
+            resultDiv.style.display = 'block';
+            document.getElementById('submit-section').style.display = 'none';
+            
+            // 保存到历史
+            userState.history.push({
+                date: new Date(),
+                accuracy,
+                timeSpent,
+                difficulty: avgDifficulty
+            });
+        }
+    </script>
+</body>
+</html>
